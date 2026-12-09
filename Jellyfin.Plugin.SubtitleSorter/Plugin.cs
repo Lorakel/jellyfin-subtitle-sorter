@@ -137,7 +137,9 @@ namespace Jellyfin.Plugin.SubtitleSorter
                         continue;
                 }
 
-                InternalItemsQuery query = new InternalItemsQuery { IncludeItemTypes = [queryType], IsVirtualItem = false, OrderBy = new List<(ItemSortBy, SortOrder)> { (ItemSortBy.SortName, SortOrder.Ascending) }, Recursive = true };
+                // Subtitle discovery does not depend on library ordering. Avoid binding
+                // to sorting enum types that changed between Jellyfin versions.
+                InternalItemsQuery query = new InternalItemsQuery { IncludeItemTypes = [queryType], IsVirtualItem = false, Recursive = true };
 
                 var allItems = _libraryManager.GetItemList(query, false).Select(m => m).ToList();
 

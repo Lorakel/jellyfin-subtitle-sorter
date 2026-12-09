@@ -1,3 +1,51 @@
+# Subtitle Sorter for Jellyfin 12.4.0
+
+This is a fork of [bennystarfighter/jellyfin-subtitle-sorter](https://github.com/bennystarfighter/jellyfin-subtitle-sorter), originally created by **BennyStarfighter**. The original GPL-3.0 license is retained in [LICENSE](LICENSE).
+
+**Target Jellyfin version: 12.4.0.** Built and locally tested against Jellyfin 12.4.0 and .NET 10. Other server versions have not been verified. Confirmed working by the repository owner on a Jellyfin 12.4.0 server running in Docker on Ubuntu (December 9, 2026). Plugin version: **1.1.0.0**. The plugin uses the same ID and configuration format as the original.
+
+## Changes
+
+- Updated Jellyfin.Controller and Jellyfin.Model from 10.9.7 to 12.4.0.
+- Updated the project and build metadata to .NET 10.
+- Removed unnecessary library item sorting, eliminating the dependency on the old SortOrder type that caused incompatibility.
+- Synchronized version numbers across the build files.
+
+## Build and verify
+
+Requires the .NET 10 SDK:
+
+```sh
+dotnet build -c Release
+dotnet run --project tests/CompatibilitySmoke -c Release
+```
+
+The smoke test uses the Jellyfin 12.4 libraries and temporary files. It checks that the scan entry point can be JIT-compiled, that the plugin implements the post-scan interface, that subtitles in two languages are linked correctly, and that existing subtitles are not overwritten. It does not replace testing on a running Jellyfin server.
+
+## Install through the Jellyfin web interface
+
+Add the following URL under **Dashboard → Plugins → Repositories**:
+
+```text
+https://raw.githubusercontent.com/Lorakel/jellyfin-subtitle-sorter/main/manifest.json
+```
+
+Then select **Subtitle Sorter 1.1.0.0** in the catalog, install it, and restart Jellyfin.
+
+## Manual installation
+
+The ZIP package contains only `Jellyfin.Plugin.SubtitleSorter.dll`. The DLL can run with .NET 10 on Linux; it is not tied to the computer used to build it.
+
+1. Save your existing Subtitle Sorter settings and back up any previous plugin folder.
+2. Stop the Jellyfin container before replacing the plugin. This interrupts playback.
+3. Extract the DLL into its own folder, such as `Subtitle Sorter_1.1.0.0`, under Jellyfin's **active plugins directory**. Its location depends on the server's data directory. Do not assume that `/config/plugins` is the active directory; check the startup log or data directory configuration. Do not keep multiple versions of the same DLL in different active plugin folders.
+4. Start Jellyfin and confirm that Subtitle Sorter 1.1.0.0 loads.
+5. Check your filters and run a library scan. Start with a narrowly scoped filter and a known movie or episode.
+
+Filters use paths **inside the container**, such as `/media/jellyfin`, rather than the host path `/vault/media/jellyfin`. The plugin creates links or copies and needs write access to the video directory. This update does not automatically repair old broken links.
+
+---
+
 # Jellyfin jellyfin-subtitle-sorter
 
 <hr>
@@ -8,7 +56,7 @@ If you're still using the old version. Please uninstall it and move over to this
 
 <hr>
 
-#### Jellyfin plugin repository can be found here: https://github.com/bennystarfighter/Jellyfin-Plugin-Repository
+#### Original upstream plugin repository (not the installation source for this fork): https://github.com/bennystarfighter/Jellyfin-Plugin-Repository
 
 ## About
 
