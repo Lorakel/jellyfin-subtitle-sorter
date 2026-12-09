@@ -11,7 +11,7 @@
         "version": "2.0.0.1",
         "changelog": "Initial isolated test release: filter preview, manual run and cancellation, result reports, copy/link choice, language filters, filter templates and explicit broken-link repair. Requires testing on a real Jellyfin server.",
         "targetAbi": "12.4.0.0",
-        "sourceUrl": "https://raw.githubusercontent.com/Lorakel/jellyfin-subtitle-sorter/codex/subtitle-sorter-test/packages/SubtitleSorter-Test-2.0.0.1-Jellyfin-12.4.zip",
+        "sourceUrl": "https://raw.githubusercontent.com/Lorakel/jellyfin-subtitle-sorter/489855716beb14571460078cf254a80ed76b7301/packages/SubtitleSorter-Test-2.0.0.1-Jellyfin-12.4.zip",
         "checksum": "d1e52d0c1a403a4e38a77121325508a6",
         "timestamp": "2026-12-09T19:36:57Z"
       }
