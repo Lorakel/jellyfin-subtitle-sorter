@@ -1,173 +1,54 @@
-# Subtitle Sorter for Jellyfin 12.4.0
+# Subtitle Sorter Test
 
-This is a fork of [bennystarfighter/jellyfin-subtitle-sorter](https://github.com/bennystarfighter/jellyfin-subtitle-sorter), originally created by **BennyStarfighter**. The original GPL-3.0 license is retained in [LICENSE](LICENSE).
+An experimental, separately installable edition of [BennyStarfighter's Subtitle Sorter](https://github.com/bennystarfighter/jellyfin-subtitle-sorter), maintained in the Lorakel fork. Licensed under GPL-3.0; see [LICENSE](LICENSE).
 
-**Target Jellyfin version: 12.4.0.** Built and locally tested against Jellyfin 12.4.0 and .NET 10. Other server versions have not been verified. Confirmed working by the repository owner on a Jellyfin 12.4.0 server running in Docker on Ubuntu (December 9, 2026). Plugin version: **1.1.0.0**. The plugin uses the same ID and configuration format as the original.
+**Test release: 2.0.0.1. Built against Jellyfin 12.4.0 and .NET 10.** This release has automated checks and a settings-page test using a mock API. It still needs validation on a real Jellyfin server. Confirmation that the stable edition works on Ubuntu/Docker does not establish that this test release works there.
 
-## Changes
+This branch has its own plugin name, assembly, ID, configuration and catalog. It does not update the stable Subtitle Sorter installation. File changes and automatic runs are disabled by default, and no filters are enabled until you add them.
 
-- Updated Jellyfin.Controller and Jellyfin.Model from 10.9.7 to 12.4.0.
-- Updated the project and build metadata to .NET 10.
-- Removed unnecessary library item sorting, eliminating the dependency on the old SortOrder type that caused incompatibility.
-- Synchronized version numbers across the build files.
+## Install through Jellyfin
 
-## Build and verify
+1. Open **Dashboard → Plugins → Repositories** and add a repository called **Subtitle Sorter Test** using this URL:
 
-Requires the .NET 10 SDK:
+   ```text
+   https://raw.githubusercontent.com/Lorakel/jellyfin-subtitle-sorter/codex/subtitle-sorter-test/manifest.json
+   ```
+
+2. Open the catalog, install **Subtitle Sorter Test**, and restart Jellyfin.
+3. Open its settings. Add a filter template, adjust the identifier and location, then save.
+4. Enter the full path of a library video **as seen inside the Jellyfin container**. Click **Test filters**. This changes no files.
+5. Before enabling file changes, disable the stable sorter for the same media. The plugins have separate settings but access the same media folders.
+6. Choose **Symbolic links** or **Copy subtitle files**, enable file changes, save, and click **Run now**. Review the report. Automatic runs after library scans are optional and remain off until selected.
+
+To stop testing, disable/uninstall Subtitle Sorter Test and restart Jellyfin. Re-enable the stable plugin if desired. Uninstalling does not remove subtitles already created; there is no undo operation.
+
+## Features
+
+- **Test filters:** preview sources, destinations and reasons for skipped files for one library video.
+- **Run now / Cancel run:** a manual task under the plugin settings and Dashboard → Scheduled Tasks. Cancellation stops further work; it does not undo completed changes.
+- **Reports:** totals and up to 500 detail rows from the last full run, kept in memory until restart.
+- **Link or copy:** explicit choice. Link errors are reported without silently switching to copies. Existing files and working links are preserved.
+- **Language filtering:** leave blank for all languages, or enter codes such as `en, sv`. Detection uses filename tokens such as `English`, `Swedish`, `en` or `swe`; it does not read subtitle contents. Unknown/ambiguous languages can be included. Original subtitle filenames are preserved.
+- **Filter templates:** movies in `Subs`, episodes in `Subs/{FileName}`, movies in `Subtitles`, or a custom filter.
+- **Broken-link inspection and repair:** inspect one video first. Repair only replaces broken subtitle links with one exact source filename match allowed by the saved filters. Missing or conflicting sources remain untouched. Replacements follow the link/copy setting.
+
+## Filters and limitations
+
+The identifier matches the full video path, ignoring case. Leave it empty to include all videos of the selected media type. `{Directory}` expands to the video's folder; `{FileName}` expands to its basename without extension. Only files directly inside the resulting folder are searched; search is not recursive.
+
+Supported extensions are `.srt`, `.ass`, `.ssa`, `.sub`, `.idx` and `.vtt`, ignoring case. A subtitle is placed beside the video as `<video basename>.<original subtitle filename>`. Filters must identify the correct source folder: the plugin does not infer episode matching inside a shared folder. It does not download subtitles or rename language labels.
+
+The Jellyfin process needs read access to sources and write access to destination folders. Symbolic links require source paths to remain accessible inside the container. Copies remain independent of their source. Repair is explicit; normal runs leave broken destination links for inspection.
+
+Operations require administrator access. The test plugin prevents its own preview, repair and run operations from overlapping. It does not coordinate with the stable plugin or external scripts.
+
+## Build and verification
+
+Use the .NET 10 SDK:
 
 ```sh
-dotnet build -c Release
+dotnet build Jellyfin.Plugin.SubtitleSorter/Jellyfin.Plugin.SubtitleSorter.csproj -c Release
 dotnet run --project tests/CompatibilitySmoke -c Release
 ```
 
-The smoke test uses the Jellyfin 12.4 libraries and temporary files. It checks that the scan entry point can be JIT-compiled, that the plugin implements the post-scan interface, that subtitles in two languages are linked correctly, and that existing subtitles are not overwritten. It does not replace testing on a running Jellyfin server.
-
-## Install through the Jellyfin web interface
-
-Add the following URL under **Dashboard → Plugins → Repositories**:
-
-```text
-https://raw.githubusercontent.com/Lorakel/jellyfin-subtitle-sorter/main/manifest.json
-```
-
-Then select **Subtitle Sorter 1.1.0.0** in the catalog, install it, and restart Jellyfin.
-
-## Manual installation
-
-The ZIP package contains only `Jellyfin.Plugin.SubtitleSorter.dll`. The DLL can run with .NET 10 on Linux; it is not tied to the computer used to build it.
-
-1. Save your existing Subtitle Sorter settings and back up any previous plugin folder.
-2. Stop the Jellyfin container before replacing the plugin. This interrupts playback.
-3. Extract the DLL into its own folder, such as `Subtitle Sorter_1.1.0.0`, under Jellyfin's **active plugins directory**. Its location depends on the server's data directory. Do not assume that `/config/plugins` is the active directory; check the startup log or data directory configuration. Do not keep multiple versions of the same DLL in different active plugin folders.
-4. Start Jellyfin and confirm that Subtitle Sorter 1.1.0.0 loads.
-5. Check your filters and run a library scan. Start with a narrowly scoped filter and a known movie or episode.
-
-Filters use paths **inside the container**, such as `/media/jellyfin`, rather than the host path `/vault/media/jellyfin`. The plugin creates links or copies and needs write access to the video directory. This update does not automatically repair old broken links.
-
----
-
-# Jellyfin jellyfin-subtitle-sorter
-
-<hr>
-
-#### Previous version: [jellyfin-movie-subtitle-sorter](https://github.com/bennystarfighter/jellyfin-movie-subtitle-sorter)
-
-If you're still using the old version. Please uninstall it and move over to this.
-
-<hr>
-
-#### Original upstream plugin repository (not the installation source for this fork): https://github.com/bennystarfighter/Jellyfin-Plugin-Repository
-
-## About
-
-The Goal of this plugin is to create a generic filter system for detecting subtitles hidden in subfolders, which
-Jellyfin most often does not recognize. And then link them to the right location so Jellyfin will recognize them.
-
-This project had a previous version made specifically for movies and with a special file structure in mind. This new and
-improved version lets you setup your own basic filters for how your files are located, and most importantly you get to
-filter which files the rules applies to.
-
-The idea of this plugin is divided up in two parts. You have your **Identifier** which is a text the plugin matches all
-items against and sees if the filename contains that identifier. **WARNING: If your identifier is empty it will run
-against all files.** And then you have your **Location filter** which tells the plugins where it should look for the
-subtitles. The good thing about this is that you probably have a lot of media which uses the same file structure, but
-isn't recognized by jellyfin and that can easily be fixed here.
-
-**The Location filter should always point to a folder.**
-
-The plugin runs automatically after each library scan.<br>And It looks for
-these file extensions:
-<ul>
-<li>.ass</li>
-<li>.srt</li>
-<li>.ssa</li>
-<li>.sub</li>
-<li>.idx</li>
-<li>.vtt</li>
-</ul>
-
-To build your Identifier and Location filter you have som keys that you will use. These keys will be replaced by the
-plugin with the data they represent. This will be used inside a general path description to describe where relative to
-the file the subtitles are.
-
-### Available keys at this time:
-
-<ul>
-<li>{Directory}</li>
-<li>{FileName}</li>
-</ul>
-
-# Disclaimer
-**I am not responsible for anything that may happen to your jellyfin server, your media library,
-your cat or anything else as a result of using this plugin.
-Check out the code and use it at your own risk.**
-
-# Examples
-
-### Movies
-
-This example is a Movie Filter for all movie files having **"GRAR"** in its name.<br>
-Identifier: GRAR<br>
-Location filter: {Directory}/Subs
-
-File structure before sorting:
-
-```
-- MovieName.GRAR.1080p/
---- MovieName.Grar.1080p.mkv
---- Subs/
------- English.srt
------- Spanish.srt
-```
-
-File Structure after sorting with the filter above:
-
-```
-- MovieName.GRAR.1080p/<br>
---- Subs/<br>
------- English.srt<br>
- ------ Spanish.srt<br>
---- MovieName.Grar.1080p.mkv<br>
---- MovieName.Grar.1080p.English.srt (Symlink)<br>
---- MovieName.Grar.1080p.Spanish.srt (Symlink)<br>
-```
-
-<hr>
-
-### TV
-
-This example is an Episode filter (TV Shows) for all episode files having "<b>GRAR</b>" in its name.<br>
-Identifier: GRAR<br>
-Location filter: {Directory}/Subs/{FileName}
-
-File structure before sorting:
-```
-- TvShowName.1080p.GRAR/
---- Subs/
------- TvShowName.s01e01.GRAR
---------- English.srt
---------- Spanish.srt
------- TvShowName.s01e02.GRAR
---------- English.srt
---------- Spanish.srt
---- TvShowName.s01e01.GRAR.mkv
---- TvShowName.s01e02.GRAR.mkv
-```
-
-File Structure after sorting with the filter above:
-```
-- TvShowName.1080p.GRAR/
---- Subs/
------- TvShowName.s01e01.GRAR
---------- English.srt
---------- Spanish.srt
------- TvShowName.s01e02.GRAR
---------- English.srt
---------- Spanish.srt
---- TvShowName.s01e01.GRAR.mkv
---- TvShowName.s01e01.GRAR.English.srt (Symlink)
---- TvShowName.s01e01.GRAR.Spanish.srt (Symlink)
---- TvShowName.s01e02.GRAR.mkv
---- TvShowName.s01e02.GRAR.English.srt (Symlink)
---- TvShowName.s01e02.GRAR.Spanish.srt (Symlink)
-```
+Release builds disable debug symbols to avoid publishing local build paths. Ship only `Jellyfin.Plugin.SubtitleSorter.Test.dll`, not the test runner or its dependencies. The automated checks cover file handling, preview, language filtering, conflict handling, repair, disabled defaults, administrator authorization metadata, embedded settings and execution against a mocked Jellyfin library.

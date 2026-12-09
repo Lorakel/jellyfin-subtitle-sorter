@@ -1,257 +1,131 @@
-#pragma warning disable CS0162
-#pragma warning disable CS1591
-#pragma warning disable SA1111
-#pragma warning disable SA1507
-#pragma warning disable CA1304
-#pragma warning disable CA1310
-#pragma warning disable SA1404
-#pragma warning disable SA1402
-#pragma warning disable SA1505
-#pragma warning disable SA1508
-#pragma warning disable SA1201
-#pragma warning disable SA1203
+namespace Jellyfin.Plugin.SubtitleSorter.Test;
 
-namespace Jellyfin.Plugin.SubtitleSorter
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Jellyfin.Data.Enums;
+using Jellyfin.Plugin.SubtitleSorter.Test.Configuration;
+using MediaBrowser.Common.Configuration;
+using MediaBrowser.Common.Plugins;
+using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Library;
+using MediaBrowser.Model.Plugins;
+using MediaBrowser.Model.Serialization;
+using MediaBrowser.Model.Tasks;
+using Microsoft.Extensions.Logging;
+
+public sealed class RunReport
 {
-    using System;
-    using System.Collections.Generic;
-    using System.Collections.ObjectModel;
-    using System.Diagnostics.CodeAnalysis;
-    using System.Globalization;
-    using System.IO;
-    using System.Linq;
-    using System.Threading;
-    using System.Threading.Tasks;
-    using Jellyfin.Data.Enums;
-    using Jellyfin.Plugin.SubtitleSorter.Configuration;
-    using MediaBrowser.Common.Configuration;
-    using MediaBrowser.Common.Plugins;
-    using MediaBrowser.Controller.Entities;
-    using MediaBrowser.Controller.Library;
-    using MediaBrowser.Model.IO;
-    using MediaBrowser.Model.Plugins;
-    using MediaBrowser.Model.Serialization;
-    using Microsoft.Extensions.Logging;
+    public DateTime StartedUtc { get; set; } = DateTime.UtcNow;
+    public DateTime? FinishedUtc { get; set; }
+    public string State { get; set; } = "Running";
+    public int Videos { get; set; }
+    public int Changed { get; set; }
+    public int Errors { get; set; }
+    public int Skipped { get; set; }
+    public int OmittedRows { get; set; }
+    public List<SortResult> Results { get; set; } = new();
+}
 
-    /// <summary>
-    /// The main plugin.
-    /// </summary>
-    [SuppressMessage("StyleCop.CSharp.NamingRules", "SA1309:Field names should not begin with underscore")]
-    [SuppressMessage("StyleCop.CSharp.ReadabilityRules", "SA1101:Prefix local calls with this")]
-    public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages, ILibraryPostScanTask
+public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages, ILibraryPostScanTask
+{
+    private static readonly SemaphoreSlim Gate = new(1, 1);
+    private readonly ILibraryManager library;
+    private readonly ILogger<Plugin> logger;
+    private readonly SorterEngine engine = new();
+    private RunReport? report;
+    private int running;
+    public static Plugin? Instance { get; private set; }
+    public Plugin(IApplicationPaths paths, IXmlSerializer serializer, ILibraryManager library, ILogger<Plugin> logger) : base(paths, serializer)
+    { this.library = library; this.logger = logger; Instance = this; }
+    public override string Name => "Subtitle Sorter Test";
+    public override Guid Id => Guid.Parse("84462878-9d26-4905-ad6c-a9e2dd25cb53");
+    public override string Description => "Experimental subtitle tools for Jellyfin 12.4. Preview filters, copy or link subtitles, and inspect broken links.";
+    public bool IsRunning => Volatile.Read(ref running) != 0;
+    public RunReport? LastReport => Volatile.Read(ref report);
+    public IEnumerable<PluginPageInfo> GetPages() => new[] { new PluginPageInfo { Name = "SubtitleSorterTest", EmbeddedResourcePath = GetType().Namespace + ".Configuration.configPage.html" } };
+    public Task Run(IProgress<double> progress, CancellationToken token) => Configuration.RunAfterScan ? Execute(progress, token) : Task.CompletedTask;
+
+    private static BaseItemKind Kind(FilterType type) => type switch { FilterType.Movie => BaseItemKind.Movie, FilterType.Episode => BaseItemKind.Episode, _ => BaseItemKind.Video };
+    private List<BaseItem> Items(IEnumerable<Filter> filters) => filters.Where(f => f.Enabled && f.Type != FilterType.None).Select(f => Kind(f.Type)).Distinct().SelectMany(k => library.GetItemList(new InternalItemsQuery { IncludeItemTypes = new[] { k }, IsVirtualItem = false, Recursive = true }, false)).DistinctBy(i => i.Id).ToList();
+    private static IEnumerable<Filter> FiltersFor(BaseItem item, PluginConfiguration config) => config.Filters.Where(f => Kind(f.Type).ToString() == item.GetBaseItemKind().ToString());
+
+    public async Task Execute(IProgress<double> progress, CancellationToken token)
     {
-        /// <summary>
-        /// Initializes a new instance of the <see cref="Plugin"/> class.
-        /// </summary>
-        /// <param name="applicationPaths">Instance of the <see cref="IApplicationPaths"/> interface.</param>
-        /// <param name="xmlSerializer">Instance of the <see cref="IXmlSerializer"/> interface.</param>
-        /// <param name="libraryManager">Instance of the <see cref="ILibraryManager"/> interface.</param>
-        /// <param name="loggerFactory">Instance of the <see cref="ILoggerFactory"/> interface.</param>
-        /// <param name="fileSystem">Instance of the <see cref="IFileSystem"/> interface.</param>
-        public Plugin(IApplicationPaths applicationPaths, IXmlSerializer xmlSerializer, ILibraryManager libraryManager, ILoggerFactory loggerFactory, IFileSystem fileSystem)
-            : base(applicationPaths, xmlSerializer)
+        if (!await Gate.WaitAsync(0, token).ConfigureAwait(false)) throw new InvalidOperationException("Subtitle Sorter Test is already running.");
+        Interlocked.Exchange(ref running, 1);
+        var result = new RunReport();
+        try
         {
-            this._libraryManager = libraryManager;
-            this._logger = loggerFactory.CreateLogger<Plugin>();
-            this._fileSystem = fileSystem;
-            Instance = this;
-        }
-
-        /// <inheritdoc />
-        public override string Name => "Subtitle Sorter";
-
-        /// <inheritdoc />
-        public override Guid Id => Guid.Parse("e1f630f5-6605-43be-96d8-d89a39c4d946");
-
-        /// <inheritdoc />
-        public override string Description => "Lets you set filters to properly copy subtitles to the appropriate location.";
-
-        private readonly ILibraryManager _libraryManager;
-        private readonly ILogger<Plugin> _logger;
-        private readonly IFileSystem _fileSystem;
-
-        private const string FormatterDirectory = "Directory";
-        private const string FormatterName = "FileName";
-        private static readonly string[] _subtitleFileExtensions = [".ass", ".srt", ".ssa", ".sub", ".idx", ".vtt"];
-
-        /// <summary>
-        /// Gets or sets the current plugin instance.
-        /// </summary>
-        private static Plugin? Instance { get; set; }
-
-        /// <inheritdoc/>
-        public override void SaveConfiguration(PluginConfiguration config)
-        {
-            if (Instance != null)
+            var config = Configuration;
+            if (!config.Enabled) { result.State = "Disabled"; return; }
+            var items = Items(config.Filters);
+            foreach (var item in items)
             {
-                Instance.Configuration = config;
-            }
-
-            base.SaveConfiguration(config);
-        }
-
-        /// <inheritdoc />
-        public IEnumerable<PluginPageInfo> GetPages()
-        {
-            return [new PluginPageInfo { Name = this.Name, EmbeddedResourcePath = string.Format(CultureInfo.InvariantCulture, "{0}.Configuration.configPage.html", GetType().Namespace) }];
-        }
-
-        /// <inheritdoc />
-        public Task Run(IProgress<double> progress, CancellationToken cancellationToken)
-        {
-            _logger.LogInformation("Running Subtitle Sorter");
-
-            progress.Report(10);
-            if (Instance?.Configuration is not { Enabled: true })
-            {
-                return Task.CompletedTask;
-            }
-
-            Collection<Filter> filters = Instance.Configuration.Filters;
-
-            _logger.LogDebug("Current configuration:");
-            foreach (var filter in filters)
-            {
-                _logger.LogDebug("Filter | Enabled: {Enabled} Identifier: {Identifier} LocationFilter: {Loc}", filter.Enabled, filter.Identifier, filter.LocationFilter);
-            }
-
-            foreach (var filter in filters)
-            {
-                _logger.LogDebug("Running Filter | Enabled: {Enabled} Identifier: {Identifier} LocationFilter: {Loc}", filter.Enabled, filter.Identifier, filter.LocationFilter);
-
-                BaseItemKind queryType;
-                switch (filter.Type)
+                token.ThrowIfCancellationRequested();
+                try
                 {
-                    case FilterType.None:
-                        continue;
-                    case FilterType.Movie:
-                        queryType = BaseItemKind.Movie;
-                        break;
-                    case FilterType.Episode:
-                        queryType = BaseItemKind.Episode;
-                        break;
-                    case FilterType.Video:
-                        queryType = BaseItemKind.Video;
-                        break;
-                    default:
-                        continue;
-                }
-
-                // Subtitle discovery does not depend on library ordering. Avoid binding
-                // to sorting enum types that changed between Jellyfin versions.
-                InternalItemsQuery query = new InternalItemsQuery { IncludeItemTypes = [queryType], IsVirtualItem = false, Recursive = true };
-
-                var allItems = _libraryManager.GetItemList(query, false).Select(m => m).ToList();
-
-                _logger.LogInformation("Found [{AllMoviesCount}] eligible movies", allItems.Count);
-
-                foreach (var item in allItems)
-                {
-                    if (string.IsNullOrEmpty(item.Path))
+                    var rows = engine.Plan(item.Path ?? string.Empty, FiltersFor(item, config), config, token);
+                    bool changed = false;
+                    foreach (var row in rows)
                     {
-                        _logger.LogError("Got invalid item path from library");
-                        continue;
+                        token.ThrowIfCancellationRequested();
+                        changed |= engine.Apply(row, config.FileMode);
+                        if (row.Status is "Linked" or "Copied") result.Changed++;
+                        else if (row.Status == "Error") result.Errors++;
+                        else result.Skipped++;
+                        if (result.Results.Count < 500) result.Results.Add(row); else result.OmittedRows++;
                     }
-
-                    try
-                    {
-                        RunSorter(item, filter);
-                    }
-                    catch (Exception e)
-                    {
-                        Console.WriteLine(e);
-                        throw;
-                    }
+                    if (changed) item.ChangedExternally();
                 }
-
-                // calc percentage (current / maximum) * 100
-                progress.Report((filters.IndexOf(filter) / filters.Count) * 100);
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    result.Errors++;
+                    logger.LogError(ex, "Subtitle Sorter Test could not process {Path}", item.Path);
+                    if (result.Results.Count < 500) result.Results.Add(new() { Source = item.Path ?? string.Empty, Status = "Error", Detail = ex.Message }); else result.OmittedRows++;
+                }
+                result.Videos++;
+                progress.Report(100.0 * result.Videos / Math.Max(1, items.Count));
             }
-
-            return Task.CompletedTask;
+            result.State = "Completed";
+            progress.Report(100);
         }
-
-        private void CopySubtitleFile(string fileToCopy, string newFilePath)
+        catch (OperationCanceledException) { result.State = "Cancelled"; throw; }
+        catch { result.State = "Failed"; throw; }
+        finally
         {
-            try
-            {
-                File.CreateSymbolicLink(newFilePath, fileToCopy);
-                _logger.LogDebug("Linked subtitle file [{Current}] to [{New}]", fileToCopy, newFilePath);
-            }
-            catch (Exception ex)
-            {
-                // Try copy file if symbolic link creation fails
-                if (ex.GetType().IsAssignableFrom(typeof(IOException)))
-                {
-                    try
-                    {
-                        File.Copy(fileToCopy, newFilePath);
-                        _logger.LogDebug("Copied subtitle file [{Current}] to [{New}]", fileToCopy, newFilePath);
-                    }
-                    catch (Exception e)
-                    {
-                        _logger.LogError(ex, "Error copying subtitle file {File}. Error: {Error}", fileToCopy, e.ToString());
-                    }
-                }
-                else
-                {
-                    _logger.LogError(ex, "Error creating subtitle symbolic link {Link}. Error: {Error}", fileToCopy, ex.ToString());
-                }
-            }
-        }
-
-        private void RunSorter(BaseItem item, Filter filter)
-        {
-            if (!string.IsNullOrWhiteSpace(filter.Identifier))
-            {
-                if (!item.Path.Contains(filter.Identifier, StringComparison.OrdinalIgnoreCase))
-                {
-                    return;
-                }
-            }
-
-            // Process Location Filter
-            string subtitlesLocation = filter.LocationFilter;
-            subtitlesLocation = subtitlesLocation.Replace("{" + FormatterDirectory + "}", Path.GetDirectoryName(item.Path), StringComparison.Ordinal);
-            subtitlesLocation = subtitlesLocation.Replace("{" + FormatterName + "}", item.FileNameWithoutExtension, StringComparison.Ordinal);
-
-            if (!_fileSystem.DirectoryExists(subtitlesLocation))
-            {
-                return;
-            }
-
-            IEnumerable<FileSystemMetadata> folderFiles;
-            try
-            {
-                folderFiles = _fileSystem.GetFiles(subtitlesLocation);
-            }
-            catch (Exception e)
-            {
-                _logger.LogDebug("{Error}", e);
-                return;
-            }
-
-            List<FileSystemMetadata> subtitleFiles = new List<FileSystemMetadata>();
-            foreach (var file in folderFiles)
-            {
-                if (_subtitleFileExtensions.Contains(file.Extension))
-                {
-                    subtitleFiles.Add(file);
-                }
-            }
-
-            foreach (var subFile in subtitleFiles)
-            {
-                string newSubFile = Path.Join(Path.GetDirectoryName(item.Path), Path.GetFileNameWithoutExtension(item.Path)) + "." + subFile.Name;
-                if (_fileSystem.FileExists(newSubFile))
-                {
-                    continue;
-                }
-
-                _logger.LogDebug("Found: {SubFile} \nCreating: {NewFile}", subFile.FullName, newSubFile);
-                CopySubtitleFile(subFile.FullName, newSubFile);
-                item.ChangedExternally();
-            }
+            result.FinishedUtc = DateTime.UtcNow;
+            Volatile.Write(ref report, result);
+            Interlocked.Exchange(ref running, 0);
+            Gate.Release();
         }
     }
+
+    public async Task<List<SortResult>> Inspect(string path, bool broken, bool repair, CancellationToken token)
+    {
+        if (!await Gate.WaitAsync(0, token).ConfigureAwait(false)) throw new InvalidOperationException("A sorter operation is already running.");
+        try
+        {
+            var config = Configuration;
+            var item = Items(config.Filters).FirstOrDefault(i => string.Equals(i.Path, path, StringComparison.Ordinal)) ?? throw new ArgumentException("No library item with an enabled matching media type was found at this path.");
+            if (repair && !config.Enabled) throw new ArgumentException("Enable the test plugin before repairing links.");
+            var rows = broken ? engine.BrokenLinks(path, FiltersFor(item, config), config, repair, token) : engine.Plan(path, FiltersFor(item, config), config, token);
+            if (rows.Any(r => r.Status == "Repaired")) item.ChangedExternally();
+            return rows;
+        }
+        finally { Gate.Release(); }
+    }
+}
+
+public sealed class SorterTask : IScheduledTask
+{
+    public string Name => "Run Subtitle Sorter Test";
+    public string Key => "SubtitleSorterTest";
+    public string Description => "Apply saved Subtitle Sorter Test filters. Enable the plugin first. Stable plugin settings are separate.";
+    public string Category => "Subtitle Sorter Test";
+    public IEnumerable<TaskTriggerInfo> GetDefaultTriggers() => Array.Empty<TaskTriggerInfo>();
+    public Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken) => (Plugin.Instance ?? throw new InvalidOperationException("Plugin not loaded.")).Execute(progress, cancellationToken);
 }

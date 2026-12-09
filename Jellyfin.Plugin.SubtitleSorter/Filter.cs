@@ -1,4 +1,4 @@
-namespace Jellyfin.Plugin.SubtitleSorter;
+namespace Jellyfin.Plugin.SubtitleSorter.Test;
 
 public enum FilterType
 {

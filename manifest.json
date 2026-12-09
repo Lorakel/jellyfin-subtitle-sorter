@@ -1,19 +1,19 @@
 [
   {
-    "guid": "e1f630f5-6605-43be-96d8-d89a39c4d946",
-    "name": "Subtitle Sorter",
-    "description": "Adaptation of BennyStarfighter's Subtitle Sorter for Jellyfin 12.4.0. Links subtitles from subfolders.",
-    "overview": "Finds subtitles in subfolders.",
+    "guid": "84462878-9d26-4905-ad6c-a9e2dd25cb53",
+    "name": "Subtitle Sorter Test",
+    "description": "Experimental edition of BennyStarfighter's Subtitle Sorter for Jellyfin 12.4.0. Preview filters, copy or link subtitles, filter languages and inspect broken links. Separate settings; file changes are disabled by default.",
+    "overview": "Experimental subtitle tools with preview and reports.",
     "owner": "Lorakel",
     "category": "General",
     "versions": [
       {
-        "version": "1.1.0.0",
-        "changelog": "Updated for Jellyfin 12.4.0 and .NET 10. Removed the dependency on the old SortOrder type.",
+        "version": "2.0.0.1",
+        "changelog": "Initial isolated test release: filter preview, manual run and cancellation, result reports, copy/link choice, language filters, filter templates and explicit broken-link repair. Requires testing on a real Jellyfin server.",
         "targetAbi": "12.4.0.0",
-        "sourceUrl": "https://raw.githubusercontent.com/Lorakel/jellyfin-subtitle-sorter/a929056603c27bf8554a4c5d595376a77b8656b8/packages/SubtitleSorter-1.1.0.0-Jellyfin-12.4.zip",
-        "checksum": "2278d2db4df4a2ddb6a9e7b9f98a491a",
-        "timestamp": "2026-12-09T17:01:00Z"
+        "sourceUrl": "https://raw.githubusercontent.com/Lorakel/jellyfin-subtitle-sorter/codex/subtitle-sorter-test/packages/SubtitleSorter-Test-2.0.0.1-Jellyfin-12.4.zip",
+        "checksum": "d1e52d0c1a403a4e38a77121325508a6",
+        "timestamp": "2026-12-09T19:36:57Z"
       }
     ]
   }

@@ -1,17 +1,13 @@
 ---
-name: "Subtitle Sorter"
-guid: "e1f630f5-6605-43be-96d8-d89a39c4d946"
-version: "1.1.0.0"
+name: "Subtitle Sorter Test"
+guid: "84462878-9d26-4905-ad6c-a9e2dd25cb53"
+version: "2.0.0.1"
 targetAbi: "12.4.0.0"
 framework: "net10.0"
-overview: "A generic plugin with a filter system for detecting subtitles hidden in subfolders"
-description: >
-  The Goal of this plugin is to create a generic filter system for detecting subtitles hidden in subfolders, 
-  which Jellyfin most often does not recognize. 
-  And then link them to the right location so Jellyfin will recognize them.
+overview: "Experimental subtitle preview, copy/link and repair tools"
+description: "Separate experimental version of Subtitle Sorter. File changes and automatic runs are disabled by default."
 category: "General"
-owner: "BennyStarfighter"
+owner: "Lorakel"
 artifacts:
-- "Jellyfin.Plugin.SubtitleSorter.dll"
-changelog: >
-  ### Updated for Jellyfin 12.4.0.
+- "Jellyfin.Plugin.SubtitleSorter.Test.dll"
+changelog: "Initial isolated test release with preview, manual runs, reports, copy/link mode, language filters, templates and broken-link repair."

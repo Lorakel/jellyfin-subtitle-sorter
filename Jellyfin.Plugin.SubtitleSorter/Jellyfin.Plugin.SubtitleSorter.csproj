@@ -2,22 +2,25 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <RootNamespace>Jellyfin.Plugin.SubtitleSorter</RootNamespace>
+    <RootNamespace>Jellyfin.Plugin.SubtitleSorter.Test</RootNamespace>
     <Authors>BennyStarfighter</Authors>
     <PackageProjectUrl>https://github.com/bennystarfighter/jellyfin-subtitle-sorter</PackageProjectUrl>
     <RepositoryUrl>https://github.com/bennystarfighter/jellyfin-subtitle-sorter</RepositoryUrl>
     <Nullable>enable</Nullable>
+    <AssemblyName>Jellyfin.Plugin.SubtitleSorter.Test</AssemblyName>
+    <NoWarn>$(NoWarn);1591;SA1633;SA0001</NoWarn>
     <!-- Release packages must not contain local debugger paths. -->
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
     <DebugSymbols Condition="'$(Configuration)' == 'Release'">false</DebugSymbols>
   </PropertyGroup>
 
   <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
-    <OutputPath>..\jellyfin\data\plugins\Jellyfin.Plugin.SubtitleSorter</OutputPath>
+    <OutputPath>..\jellyfin\data\plugins\Jellyfin.Plugin.SubtitleSorter.Test</OutputPath>
     <Optimize>true</Optimize>
   </PropertyGroup>
 
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Jellyfin.Controller" Version="12.4.0" />
     <PackageReference Include="Jellyfin.Model" Version="12.4.0" />
   </ItemGroup>
