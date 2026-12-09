@@ -11,7 +11,7 @@
         "version": "1.1.0.0",
         "changelog": "Updated for Jellyfin 12.4.0 and .NET 10. Removed the dependency on the old SortOrder type.",
         "targetAbi": "12.4.0.0",
-        "sourceUrl": "https://raw.githubusercontent.com/Lorakel/jellyfin-subtitle-sorter/main/packages/SubtitleSorter-1.1.0.0-Jellyfin-12.4.zip",
+        "sourceUrl": "https://raw.githubusercontent.com/Lorakel/jellyfin-subtitle-sorter/a929056603c27bf8554a4c5d595376a77b8656b8/packages/SubtitleSorter-1.1.0.0-Jellyfin-12.4.zip",
         "checksum": "2278d2db4df4a2ddb6a9e7b9f98a491a",
         "timestamp": "2026-12-09T17:01:00Z"
       }
